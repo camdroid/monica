@@ -77,6 +77,15 @@
                       <p class="text-sm text-pretty text-muted">{{ implode(' · ', $entry['details']) }}</p>
                     @endif
 
+                    @if ($entry['links'] !== [])
+                      <p class="flex flex-wrap gap-x-2 gap-y-1 text-sm text-muted">
+                        @foreach ($entry['links'] as $link)
+                          @unless ($loop->first)<span aria-hidden="true">·</span>@endunless
+                          <x-link :href="$link['url']" :turbo="false" target="_blank" rel="noopener noreferrer" class="break-all">{{ $link['label'] }}</x-link>
+                        @endforeach
+                      </p>
+                    @endif
+
                     @if ($entry['narrative'])
                       <p class="text-sm text-pretty text-muted">{{ $entry['narrative'] }}</p>
                     @endif
