@@ -307,6 +307,33 @@ class ContactTimelineBlockTest extends TestCase
     }
 
     #[Test]
+    public function it_offers_a_web_address_as_a_link_named_after_its_field(): void
+    {
+        Queue::fake();
+
+        [$user, $vault, $jim] = $this->jim();
+        $party = $this->lifeEventTypeAsking($user, 'Party', ['Photos' => FieldTypeEnum::Url, 'Invitation' => FieldTypeEnum::Url]);
+        [$photos, $invitation] = $party->structure->publishedVersion->inputFields()->all();
+
+        new CreateLifeEvent(
+            user: $user,
+            vault: $vault,
+            contact: $jim,
+            lifeEventType: $party,
+            happenedOn: CarbonImmutable::parse('2026-12-13'),
+            values: [
+                $photos->id => 'https://photos.dundermifflin.com/search?query=party',
+                $invitation->id => 'ftp://files.dundermifflin.com/invitation.pdf',
+            ],
+        )->execute();
+
+        $entry = $this->block($user, $vault, $jim)->years()[0]['entries'][0];
+
+        $this->assertEquals([['label' => 'Photos', 'url' => 'https://photos.dundermifflin.com/search?query=party']], $entry['links']);
+        $this->assertEquals(['Invitation: ftp://files.dundermifflin.com/invitation.pdf'], $entry['details']);
+    }
+
+    #[Test]
     public function it_marks_the_life_event_that_was_just_added(): void
     {
         [$user, $vault, $jim] = $this->jim();

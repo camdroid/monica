@@ -11,6 +11,7 @@ namespace App\ViewModels\Vaults;
 
 use App\Enums\DateFormatEnum;
 use App\Enums\DatePrecisionEnum;
+use App\Enums\FieldTypeEnum;
 use App\Enums\VaultColourEnum;
 use App\Helpers\AvailableLocales;
 use App\Helpers\Duration;
@@ -48,7 +49,7 @@ class ContactTimelineBlock
         private readonly ?ContactGroupsBlock $groups = null,
     ) {}
 
-    /** @return array<int, array{year: int, countLabel: string, showsHeading: bool, entries: array<int, array{kind: string, id: int|string, icon: string, tint: string, title: string, date: string, details: array<int, string>, narrative: string|null, with: array<int, array{name: string, url: string|null}>, userWasThere: bool, group: array{name: string, url: string}|null, isJustAdded: bool, isEditing: bool, isEdited: bool, editUrl: string, destroyUrl: string|null, deleteLine: string|null}>}> */
+    /** @return array<int, array{year: int, countLabel: string, showsHeading: bool, entries: array<int, array{kind: string, id: int|string, icon: string, tint: string, title: string, date: string, details: array<int, string>, links: array<int, array{label: string, url: string}>, narrative: string|null, with: array<int, array{name: string, url: string|null}>, userWasThere: bool, group: array{name: string, url: string}|null, isJustAdded: bool, isEditing: bool, isEdited: bool, editUrl: string, destroyUrl: string|null, deleteLine: string|null}>}> */
     public function years(): array
     {
         return once(function (): array {
@@ -213,7 +214,7 @@ class ContactTimelineBlock
         });
     }
 
-    /** @return array{kind: string, id: int, icon: string, tint: string, title: string, date: string, details: array<int, string>, narrative: string|null, with: array<int, array{name: string, url: string|null}>, userWasThere: bool, group: array{name: string, url: string}|null, isJustAdded: bool, isEditing: bool, isEdited: bool, editUrl: string, destroyUrl: string, deleteLine: string} */
+    /** @return array{kind: string, id: int, icon: string, tint: string, title: string, date: string, details: array<int, string>, links: array<int, array{label: string, url: string}>, narrative: string|null, with: array<int, array{name: string, url: string|null}>, userWasThere: bool, group: array{name: string, url: string}|null, isJustAdded: bool, isEditing: bool, isEdited: bool, editUrl: string, destroyUrl: string, deleteLine: string} */
     private function entry(stdClass $lifeEvent): array
     {
         $icon = $lifeEvent->icon;
@@ -246,6 +247,7 @@ class ContactTimelineBlock
             'title' => $lifeEvent->title ?? $lifeEvent->type_name ?? __((string) $lifeEvent->name_translation_key),
             'date' => $this->write($lifeEvent->happened_on, $this->withoutTheYear($this->dateFormat())),
             'details' => $this->detailsOf($lifeEvent),
+            'links' => $this->linksOf($lifeEvent),
             'narrative' => $lifeEvent->narrative,
             'with' => $others,
             'userWasThere' => $userWasThere,
@@ -293,7 +295,7 @@ class ContactTimelineBlock
     /**
      * What else was written down about the life event, in the order the form
      * asks for it: how long it lasted, where, then every custom field of its
-     * type that holds something.
+     * type that holds something, except a web address, which is a link.
      *
      * @return array<int, string>
      */
@@ -312,6 +314,10 @@ class ContactTimelineBlock
         $formatter = new FieldValueFormatter($this->user);
 
         foreach ($lifeEvent->fieldValues->sortBy(fn (FieldValue $value): int => $value->field->position) as $value) {
+            if ($this->webAddressOf($value) !== null) {
+                continue;
+            }
+
             $written = $formatter->format($value);
 
             if ($written !== null) {
@@ -320,6 +326,34 @@ class ContactTimelineBlock
         }
 
         return $details;
+    }
+
+    /** @return array<int, array{label: string, url: string}> */
+    private function linksOf(stdClass $lifeEvent): array
+    {
+        $links = [];
+
+        foreach ($lifeEvent->fieldValues->sortBy(fn (FieldValue $value): int => $value->field->position) as $value) {
+            $url = $this->webAddressOf($value);
+
+            if ($url !== null) {
+                $links[] = ['label' => $value->field->label, 'url' => $url];
+            }
+        }
+
+        return $links;
+    }
+
+    private function webAddressOf(FieldValue $value): ?string
+    {
+        if ($value->field->type !== FieldTypeEnum::Url) {
+            return null;
+        }
+
+        $url = trim((string) $value->value_string);
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+
+        return in_array($scheme, ['http', 'https'], true) ? $url : null;
     }
 
     private function showsMemberships(): bool
@@ -396,6 +430,7 @@ class ContactTimelineBlock
                             ? $this->write($date, $this->withoutTheYear($this->dateFormat()))
                             : (string) $period->date($date, $precision),
                         'details' => $membership->role === null ? [] : [$membership->role],
+                        'links' => [],
                         'narrative' => null,
                         'with' => [],
                         'group' => null,
